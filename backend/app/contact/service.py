@@ -2,14 +2,19 @@
 
 from sqlalchemy.orm import Session
 
-from app.common.errors import NotFoundError
+from app.common import rate_limit
+from app.common.errors import NotFoundError, RateLimitExceeded
 from app.contact import repository
 from app.contact.models import ContactMessage, MessageStatus
 from app.contact.schemas import ContactMessageCreate
 
 
-def submit(db: Session, data: ContactMessageCreate) -> ContactMessage:
+def submit(db: Session, data: ContactMessageCreate, ip_hash: str | None = None) -> ContactMessage:
     """Formdan gelen mesajı kaydeder.
+
+    SINIR KONTROLÜ BURADA, router'da değil. Neden? "Dakikada 5 mesaj" bir iş
+    kuralıdır; HTTP'ye özgü bir şey değil. Burada olması sayesinde FastAPI
+    ayağa kaldırmadan test edilebiliyor.
 
     COMMIT BURADA. Repository'de değil — çünkü bir iş operasyonu birden fazla
     repository çağrısı içerebilir (ileride "bildirim e-postası gönder" eklenirse
@@ -20,12 +25,16 @@ def submit(db: Session, data: ContactMessageCreate) -> ContactMessage:
     kuralıdır ve şemada değil burada durur — şema "geçerli mi" sorusuna,
     service "nasıl saklanmalı" sorusuna cevap verir.
     """
+    if rate_limit.son_mesaj_sayisi(db, ip_hash) >= rate_limit.LIMIT:
+        raise RateLimitExceeded(rate_limit.WINDOW_SECONDS)
+
     message = ContactMessage(
         name=data.name.strip(),
         email=data.email.strip().lower(),
         business_name=data.business_name.strip() if data.business_name else None,
         message=data.message.strip(),
         lang=data.lang,
+        ip_hash=ip_hash,
     )
 
     repository.create(db, message)

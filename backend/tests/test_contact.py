@@ -5,7 +5,7 @@ from fastapi.testclient import TestClient
 from sqlalchemy import select
 from sqlalchemy.orm import Session
 
-from app.common import rate_limit
+from app.common.rate_limit import LIMIT, hash_ip
 from app.contact.models import ContactMessage, MessageStatus
 
 GECERLI = {
@@ -16,17 +16,9 @@ GECERLI = {
     "lang": "tr",
 }
 
-
-@pytest.fixture(autouse=True)
-def _sayaci_sifirla():
-    """Her testten önce rate limit sayacını temizler.
-
-    autouse=True = bu dosyadaki HER test otomatik kullanır, parametre
-    olarak yazmaya gerek yok. Olmasaydı testler birbirini 429'a düşürürdü.
-    """
-    rate_limit.reset()
-    yield
-    rate_limit.reset()
+# NOT: Eskiden burada bir "sayacı sıfırla" fixture'ı vardı; sayaç bellekteydi
+# ve testler birbirini 429'a düşürüyordu. Artık sayaç veritabanında ve her
+# test kendi transaction'ında geri alınıyor — izolasyon kendiliğinden geliyor.
 
 
 class TestSubmit:
@@ -116,10 +108,58 @@ class TestDogrulama:
 
 class TestRateLimit:
     def test_limit_asilinca_429_doner(self, client: TestClient):
-        for _ in range(5):
+        for _ in range(LIMIT):
             assert client.post("/api/v1/contact-messages", json=GECERLI).status_code == 201
 
-        altinci = client.post("/api/v1/contact-messages", json=GECERLI)
+        fazlasi = client.post("/api/v1/contact-messages", json=GECERLI)
 
-        assert altinci.status_code == 429
-        assert altinci.headers["Retry-After"] == "60"
+        assert fazlasi.status_code == 429
+        assert fazlasi.headers["Retry-After"] == "60"
+
+    def test_ip_hash_kaydediliyor(self, client: TestClient, db: Session):
+        """Sayaç veritabanında tutulduğu için bu kolon dolmak ZORUNDA.
+
+        Boş kalsaydı sınır hiç uygulanmaz, üstelik sessizce — test olmadan
+        fark edilmesi çok zor bir hata olurdu.
+        """
+        client.post("/api/v1/contact-messages", json=GECERLI)
+
+        kayit = db.execute(select(ContactMessage)).scalars().one()
+        assert kayit.ip_hash
+        assert len(kayit.ip_hash) == 64  # sha256 onaltilik gosterim
+
+    def test_ham_ip_saklanmiyor(self, client: TestClient, db: Session):
+        """Gizlilik: veritabanında okunabilir IP bulunmamalı."""
+        client.post("/api/v1/contact-messages", json=GECERLI)
+
+        kayit = db.execute(select(ContactMessage)).scalars().one()
+        assert "127.0.0.1" not in (kayit.ip_hash or "")
+        assert "testclient" not in (kayit.ip_hash or "")
+
+    def test_farkli_ip_ayri_sayilir(self, client: TestClient):
+        """Bir kullanıcının sınırı aşması diğerlerini engellememeli.
+
+        Aksi halde tek bir bot tüm siteyi kilitlerdi.
+        """
+        for _ in range(LIMIT):
+            client.post("/api/v1/contact-messages", json=GECERLI)
+
+        # x-forwarded-for farklı bir istemciyi taklit eder (Vercel bu başlığı kullanır)
+        baska_ip = client.post(
+            "/api/v1/contact-messages",
+            json=GECERLI,
+            headers={"x-forwarded-for": "203.0.113.42"},
+        )
+
+        assert baska_ip.status_code == 201
+
+
+class TestIpHashleme:
+    def test_ayni_ip_ayni_hash(self):
+        assert hash_ip("1.2.3.4") == hash_ip("1.2.3.4")
+
+    def test_farkli_ip_farkli_hash(self):
+        assert hash_ip("1.2.3.4") != hash_ip("1.2.3.5")
+
+    def test_ip_yoksa_none(self):
+        assert hash_ip(None) is None

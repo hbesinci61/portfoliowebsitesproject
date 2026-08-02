@@ -159,7 +159,11 @@ sitenin kullanıcının oturumuyla API'ne istek atmasına izin verir.
 
 ## Genel Güvenlik Notları
 
-- İletişim formu **rate-limit**'lenir (spam). Basit çözüm: IP başına dakikada N istek.
+- İletişim formu **rate-limit**'lenir (spam): IP başına dakikada 5 mesaj.
+  Sayaç **veritabanında** tutulur — bellekte tutulamaz, çünkü serverless'ta
+  her çağrı ayrı süreçte çalışabilir ve sayaç sıfırlanır.
+- IP **ham saklanmaz**, tuzlanmış hash'i saklanır (`ip_hash`). Rate limiting
+  için tanımak yeterli, bilmek gerekmiyor — gereksiz kişisel veri tutma.
 - Gelen `message` içeriği HTML olarak render edilecekse frontend'te escape edilir;
   backend ham metni saklar.
 - Gizli değerler (`DATABASE_URL`, anahtarlar) `.env` dosyasında durur ve `.env`

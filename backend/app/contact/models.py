@@ -48,6 +48,15 @@ class ContactMessage(Base):
         server_default=text("'NEW'"),
     )
 
+    # Gönderenin IP'sinin HASH'i — ham IP değil.
+    #
+    # Neden hash? Rate limiting için IP'yi TANIMAK yeterli, BİLMEK gerekmiyor.
+    # Ham IP kişisel veridir; hash'lenmiş hali aynı işi görür ama veritabanı
+    # sızsa bile kimsenin adresi açığa çıkmaz.
+    #
+    # Nullable: eski kayıtlarda yok ve proxy arkasında IP okunamayabilir.
+    ip_hash: Mapped[str | None] = mapped_column(String(64))
+
     created_at: Mapped[datetime] = mapped_column(
         DateTime(timezone=True), nullable=False, server_default=func.now()
     )
@@ -58,6 +67,9 @@ class ContactMessage(Base):
     __table_args__ = (
         Index("ix_contact_messages_created_at", created_at.desc()),
         Index("ix_contact_messages_status", "status"),
+        # Rate limit sorgusu tam bu iki kolonu kullanır:
+        # WHERE ip_hash = ? AND created_at > ?
+        Index("ix_contact_messages_ip_hash_created_at", "ip_hash", "created_at"),
     )
 
     def __repr__(self) -> str:

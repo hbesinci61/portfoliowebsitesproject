@@ -10,7 +10,7 @@ from fastapi.middleware.cors import CORSMiddleware
 from fastapi.responses import JSONResponse
 
 from app.common.auth import router as auth_router
-from app.common.errors import ConflictError, NotFoundError
+from app.common.errors import ConflictError, NotFoundError, RateLimitExceeded
 from app.config import settings
 from app.contact.admin_router import router as contact_admin_router
 from app.contact.router import router as contact_router
@@ -59,6 +59,16 @@ def _conflict(request: Request, exc: ConflictError) -> JSONResponse:
     return JSONResponse(
         status_code=status.HTTP_409_CONFLICT,
         content={"detail": str(exc)},
+    )
+
+
+@app.exception_handler(RateLimitExceeded)
+def _rate_limited(request: Request, exc: RateLimitExceeded) -> JSONResponse:
+    return JSONResponse(
+        status_code=status.HTTP_429_TOO_MANY_REQUESTS,
+        content={"detail": str(exc)},
+        # Retry-After: istemciye ne kadar bekleyeceğini söyler — HTTP standardı.
+        headers={"Retry-After": str(exc.retry_after_seconds)},
     )
 
 

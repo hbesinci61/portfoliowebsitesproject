@@ -17,3 +17,15 @@ class NotFoundError(Exception):
 
 class ConflictError(Exception):
     """İstek, mevcut veriyle çelişiyor (örn. aynı URL ikinci kez)."""
+
+
+class RateLimitExceeded(Exception):
+    """Aynı kaynaktan çok fazla istek geldi.
+
+    Service katmanı bunu fırlatır, router 429'a çevirir. Böylece sınır kuralı
+    HTTP'den bağımsız kalır ve test edilirken FastAPI'ye ihtiyaç duyulmaz.
+    """
+
+    def __init__(self, retry_after_seconds: int) -> None:
+        self.retry_after_seconds = retry_after_seconds
+        super().__init__(f"Cok fazla istek. {retry_after_seconds} saniye sonra tekrar deneyin.")

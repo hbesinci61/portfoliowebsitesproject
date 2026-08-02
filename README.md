@@ -231,9 +231,87 @@ Tam ve güncel sözleşme `/docs` adresinde (FastAPI otomatik üretir).
   yeni bir uç eklendiğinde korumasız kalması imkânsız olsun diye.
 - `.env` commit edilmez. `ADMIN_PASSWORD_HASH` veya `JWT_SECRET` boşsa giriş
   ucu 503 döner, yani yapılandırılmadan admin açılmaz.
-- Rate limiter bellekte çalışır: uygulama yeniden başlayınca sıfırlanır ve
-  çok süreçli kurulumda süreç sayısı kadar katlanır. Tek süreçli kurulum için
-  yeterli; ötesinde Redis ya da veritabanı tabanlı bir sayaç gerekir.
+- Rate limiter sayacı **veritabanında** tutulur, bellekte değil. İlk sürüm
+  bir Python sözlüğü kullanıyordu; serverless'ta her çağrı ayrı süreçte
+  çalışabildiği için sayaç her seferinde sıfırlanıyor, yani sınır hiç
+  uygulanmıyordu.
+- IP adresi **ham hâliyle saklanmaz**, tuzlanmış SHA-256 hash'i saklanır.
+  Rate limiting için IP'yi tanımak yeterli, bilmek gerekmiyor.
+- `x-forwarded-for` başlığı istemci tarafından taklit edilebilir; sınır
+  kararlı bir saldırganı değil, gürültüyü engellemek içindir.
+
+---
+
+## Deploy (Vercel + Neon)
+
+Frontend ve backend ayrı iki Vercel projesi olarak **aynı depodan** yayınlanır;
+veritabanı Neon'da durur. Her üçünün de ücretsiz katmanı bu proje için yeterli.
+
+> Sıralama önemli: veritabanı → backend → frontend → CORS güncellemesi.
+> Backend'in frontend adresini, frontend'in de backend adresini bilmesi
+> gerekiyor; bu yüzden son adımda geri dönüp CORS'u güncelliyoruz.
+
+### 1. Veritabanı — Neon
+
+1. [neon.tech](https://neon.tech) üzerinde proje oluştur.
+2. **Pooled** bağlantı adresini kopyala (içinde `-pooler` geçen).
+   Havuzlanmamış adres serverless'ta bağlantı limitini doldurur.
+3. Öneki `postgresql://` → `postgresql+psycopg://` olarak değiştir.
+
+### 2. Şemayı oluştur
+
+Migration'lar deploy sırasında otomatik çalışmaz — bilerek. Serverless'ta
+aynı anda birden fazla örnek ayağa kalkabilir ve hepsi migration çalıştırmaya
+kalkarsa yarışırlar. Şema değişiklikleri elle, kontrollü uygulanır:
+
+```bash
+cd backend
+DATABASE_URL="postgresql+psycopg://...neon..." uv run alembic upgrade head
+```
+
+### 3. Backend — Vercel
+
+Yeni proje → depoyu içe aktar → **Root Directory: `backend`**
+
+Ortam değişkenleri:
+
+| Anahtar | Değer |
+|---|---|
+| `DATABASE_URL` | Neon pooled adresi |
+| `DEBUG` | `false` |
+| `ADMIN_USERNAME` | seçtiğin kullanıcı adı |
+| `ADMIN_PASSWORD_HASH` | `uv run python -m app.cli hash-password` çıktısı |
+| `JWT_SECRET` | `uv run python -m app.cli secret` çıktısı |
+| `CORS_ORIGINS` | şimdilik boş bırak, 5. adımda dolduracaksın |
+
+> Geliştirme parolasını ve anahtarını prod'a taşıma; yenilerini üret.
+
+Deploy sonrası `https://<backend>.vercel.app/health` adresi
+`{"status":"ok"}` dönmeli.
+
+### 4. Frontend — Vercel
+
+Yeni proje → **aynı depo** → **Root Directory: `frontend`**
+
+| Anahtar | Değer |
+|---|---|
+| `NEXT_PUBLIC_API_URL` | 3. adımdaki backend adresi |
+
+`NEXT_PUBLIC_` öneki bu değerin tarayıcıya gönderileceği anlamına gelir —
+buraya asla gizli anahtar yazma.
+
+### 5. CORS'u kapat
+
+Backend projesinde `CORS_ORIGINS` değerini frontend adresine ayarla
+(`https://<frontend>.vercel.app`) ve backend'i yeniden deploy et.
+Bu adım atlanırsa tarayıcı tüm API isteklerini engeller.
+
+### Doğrulama
+
+- `/health` → `{"status":"ok"}`
+- Sektör sayfasında işler görünüyor
+- `/admin` girişi çalışıyor
+- İletişim formu 201 dönüyor, mesaj panelde beliriyor
 
 ---
 

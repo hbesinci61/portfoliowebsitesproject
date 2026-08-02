@@ -1,72 +1,81 @@
-"""Basit IP bazlı istek sınırlama.
+"""IP bazlı istek sınırlama — veritabanı destekli.
 
-NEDEN GEREKLİ? İletişim formu herkese açık ve kimlik doğrulaması yok.
-Sınır koymazsan bir bot dakikada binlerce kayıt atıp veritabanını şişirir.
+NEDEN VERİTABANI, BELLEK DEĞİL?
 
-BU ÇÖZÜMÜN SINIRLARI — dürüstçe:
-- Sayaç BELLEKTE tutulur. Uygulama yeniden başlayınca sıfırlanır.
-- Birden fazla worker/sunucu ile çalışırsan her biri kendi sayacını tutar,
-  yani gerçek sınır worker sayısı kadar katlanır.
-- Ciddi trafik veya çok sunuculu kurulumda yeri Redis'tir (ortak sayaç).
+İlk sürüm sayacı bir Python sözlüğünde tutuyordu. Tek süreçli bir sunucuda
+çalışıyordu ama serverless'a (Vercel) taşınınca tamamen işlevsiz kaldı:
+her çağrı ayrı bir süreçte çalışabiliyor, sözlük her seferinde boş doğuyor.
+Yani sınır hiç uygulanmıyordu.
 
-Tek süreçli bir portfolyo sitesi için bu yeterli. Büyürsen değiştirilecek
-ilk yer burasıdır.
+Veritabanı bütün süreçlerin paylaştığı tek gerçek kaynak; sayaç orada
+tutulunca kaç süreç olduğu fark etmiyor.
 
-Bu modül HTTP katmanına aittir (HTTPException fırlatır) — service'ten çağrılmaz.
+NE SAYILIYOR? Kaydedilmiş mesajlar. Doğrulamadan geçemeyen istekler (422)
+zaten veritabanına hiçbir şey yazmıyor, yani gerçek zararı doğurmuyorlar.
+Korumak istediğimiz şey tablonun spam ile şişmesi.
+
+DAHA İYİSİ NE OLURDU? Redis gibi bir sayaç deposu — yazma yükü daha az ve
+tüm istekleri sayabilir. Bu ölçekte gereksiz bir bağımlılık; tek indeksli
+bir COUNT sorgusu yeterli.
 """
 
-import time
-from collections import defaultdict, deque
-from threading import Lock
+import hashlib
+from datetime import UTC, datetime, timedelta
 
-from fastapi import HTTPException, Request, status
+from fastapi import Request
+from sqlalchemy import func, select
+from sqlalchemy.orm import Session
 
-# IP -> son isteklerin zaman damgaları
-_hits: dict[str, deque[float]] = defaultdict(deque)
+from app.config import settings
+from app.contact.models import ContactMessage
 
-# FastAPI senkron endpoint'leri THREAD HAVUZUNDA çalıştırır, yani bu sözlüğe
-# aynı anda birden fazla thread dokunabilir. Lock olmadan sayaç bozulur.
-_lock = Lock()
-
-
-class RateLimiter:
-    """Kullanımı:  Depends(RateLimiter(limit=5, window_seconds=60))"""
-
-    def __init__(self, *, limit: int, window_seconds: int) -> None:
-        self.limit = limit
-        self.window = window_seconds
-
-    def __call__(self, request: Request) -> None:
-        ip = request.client.host if request.client else "unknown"
-        now = time.monotonic()
-
-        with _lock:
-            timestamps = _hits[ip]
-
-            # Pencereden çıkmış eski kayıtları at. deque'in solundan silmek
-            # O(1) — normal listede olsaydı her silme listeyi kaydırırdı.
-            while timestamps and now - timestamps[0] > self.window:
-                timestamps.popleft()
-
-            if len(timestamps) >= self.limit:
-                raise HTTPException(
-                    status_code=status.HTTP_429_TOO_MANY_REQUESTS,
-                    detail=(
-                        f"Çok fazla istek gönderdiniz. "
-                        f"{self.window} saniye içinde en fazla {self.limit} mesaj."
-                    ),
-                    # İstemciye ne kadar bekleyeceğini söyler — HTTP standardı.
-                    headers={"Retry-After": str(self.window)},
-                )
-
-            timestamps.append(now)
+# Varsayılan sınır: dakikada 5 mesaj. Gerçek bir insanın form doldurma
+# hızının çok üstünde, bot için anlamlı bir engel.
+LIMIT = 5
+WINDOW_SECONDS = 60
 
 
-def reset() -> None:
-    """Testler için sayaçları temizler.
+def client_ip(request: Request) -> str | None:
+    """İsteği atan istemcinin IP'si.
 
-    Olmasa testler birbirini etkilerdi: ilk test 5 istek atınca ikinci test
-    daha ilk isteğinde 429 alırdı.
+    Vercel gibi bir ters vekil (reverse proxy) arkasında `request.client.host`
+    vekilin adresini verir — herkes aynı görünür ve sınır tüm siteyi kilitler.
+    Gerçek adres `x-forwarded-for` başlığındadır, ilk değer istemcidir.
+
+    UYARI: Bu başlık istemci tarafından TAKLİT EDİLEBİLİR. Vercel kendi
+    başlığını en sona eklediği ve öncekileri koruduğu için mutlak güvenlik
+    sağlamaz; kararlı bir spam'ci sınırı aşabilir. Bu kabul edilmiş bir
+    takas — amaç kararlı saldırganı değil, gürültüyü engellemek.
     """
-    with _lock:
-        _hits.clear()
+    forwarded = request.headers.get("x-forwarded-for")
+    if forwarded:
+        return forwarded.split(",")[0].strip() or None
+    return request.client.host if request.client else None
+
+
+def hash_ip(ip: str | None) -> str | None:
+    """IP'yi geri döndürülemez biçimde etiketler.
+
+    Tuz (salt) olarak JWT anahtarını kullanıyoruz. Tuzsuz SHA-256 yetersiz
+    olurdu: IPv4 uzayı sadece 4 milyar adres, saldırgan hepsinin hash'ini
+    saatler içinde hesaplayıp tabloyu geri çözebilirdi. Tuz bunu imkânsız kılar.
+    """
+    if not ip:
+        return None
+    return hashlib.sha256(f"{settings.jwt_secret}:{ip}".encode()).hexdigest()
+
+
+def son_mesaj_sayisi(db: Session, ip_hash: str | None) -> int:
+    """Bu IP'den son pencerede kaç mesaj gelmiş?"""
+    if ip_hash is None:
+        # IP okunamadıysa sınır uygulanamaz. Engellemek yerine geçiriyoruz:
+        # meşru kullanıcıyı susturmak, birkaç spam mesajından daha kötüdür.
+        return 0
+
+    esik = datetime.now(UTC) - timedelta(seconds=WINDOW_SECONDS)
+
+    stmt = select(func.count()).where(
+        ContactMessage.ip_hash == ip_hash,
+        ContactMessage.created_at > esik,
+    )
+    return db.execute(stmt).scalar_one()
