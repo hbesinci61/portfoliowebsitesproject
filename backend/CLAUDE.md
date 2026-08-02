@@ -5,8 +5,12 @@ Repo yapısı: `websiteporfolios/{frontend,backend}` — burası `backend/`.
 
 ## ⚠️ Mevcut Durum
 
-**Backend API tamamlandı** — public uçlar, admin CRUD ve JWT kimlik doğrulama
-çalışıyor (68 test geçiyor). Kalan: frontend'in tasarıma göre yazılması.
+**Backend API + frontend + yönetim paneli çalışıyor** (68 backend testi geçiyor).
+Yönetim paneli: `http://localhost:3000/admin` (giriş: `/admin/giris`).
+
+Kalan bilinen eksikler: RFC 9457 Problem Details hata biçimi (kural
+`03-rest-api.md`'de tanımlı ama uygulanmadı), `sitemap.ts` / `robots.ts`,
+gerçek kapak görselleri.
 
 PostgreSQL Docker'da çalışır; başlatmadan önce **Docker Desktop açık olmalı.**
 DB'ye bağlanan hiçbir komutun çalıştığını varsayma, önce doğrula.
