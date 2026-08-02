@@ -1,0 +1,47 @@
+# Bu dosya tüm depo için geçerli. frontend/ ve backend/ kendi
+# .gitignore'larını da taşır; kurallar birleşir.
+
+# --- GİZLİ DEĞERLER — asla commit edilmez ---
+# .env dosyaları parola hash'i, JWT anahtarı ve bağlantı bilgisi taşır.
+# Bir kez commit edilirse git geçmişinden silmek çok zordur; silsen bile
+# klonlamış olan herkeste kalır. Örnekleri (.example) commit edilir.
+.env
+.env.*
+!.env.example
+!.env.local.example
+
+# --- Bağımlılıklar ---
+node_modules/
+.venv/
+__pycache__/
+*.py[oc]
+
+# --- Derleme çıktıları ---
+.next/
+out/
+build/
+dist/
+*.egg-info/
+
+# --- Araç önbellekleri ---
+.pytest_cache/
+.ruff_cache/
+next-env.d.ts
+
+# --- İşletim sistemi / editör ---
+.DS_Store
+Thumbs.db
+desktop.ini
+.idea/
+.vscode/
+
+# --- Üçüncü taraf skill paketi ---
+# ui-ux-pro-max paketinin kendi dosyaları (~145 dosya). Üçüncü taraf ve
+# tek komutla geri kurulur:  npx ui-ux-pro-max-cli init --ai claude
+# Depoda tutmak her diff'i gereksiz yere şişirir.
+# NOT: .claude/rules/ BİZİM dosyalarımız, onlar commit edilir.
+backend/.claude/skills/
+
+# --- Tasarım handoff arşivi ---
+# Açılmış hali frontend/_design/ altında duruyor; zip'i tekrar tutmaya gerek yok.
+*-handoff.zip

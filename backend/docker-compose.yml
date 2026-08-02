@@ -1,0 +1,27 @@
+# Geliştirme veritabanı. Sadece lokal kullanım içindir — prod'da yönetilen
+# bir Postgres servisi kullanılır ve bu şifreler asla oraya taşınmaz.
+services:
+  db:
+    image: postgres:16-alpine
+    container_name: portfolio-db
+    environment:
+      POSTGRES_DB: portfolio
+      POSTGRES_USER: portfolio
+      POSTGRES_PASSWORD: portfolio
+    ports:
+      # host:container — 5432 doluysa sol tarafı değiştir (örn "5433:5432")
+      - "5432:5432"
+    volumes:
+      # Adlandırılmış volume: konteyner silinse de veri kalır.
+      # Sıfırdan başlamak istersen: docker compose down -v
+      - portfolio_pgdata:/var/lib/postgresql/data
+    healthcheck:
+      # "Konteyner ayakta" ile "Postgres istek kabul ediyor" aynı şey değildir.
+      # Bu kontrol olmadan uygulama, DB hazır olmadan bağlanmaya çalışıp patlar.
+      test: ["CMD-SHELL", "pg_isready -U portfolio -d portfolio"]
+      interval: 5s
+      timeout: 3s
+      retries: 10
+
+volumes:
+  portfolio_pgdata:

@@ -1,0 +1,118 @@
+@import "tailwindcss";
+
+/*
+ * Tasarım token'ları. Kaynak: _design/Haktan Besinci Portfolyo.dc.html :root
+ * Renkler tasarımdan birebir taşınmıştır, yeniden yorumlanmamıştır.
+ */
+@theme {
+  --color-paper: #faf9f7;
+  --color-paper2: #f6f4f0;
+  --color-surface: #ffffff;
+  --color-ph: #f3f1ed;
+
+  --color-ink: #14120f;
+  --color-ink2: #5e5a54;
+  --color-ink3: #7b766f;
+  --color-ink4: #8c877f;
+  --color-ink5: #aba59c;
+  --color-body: #3a362f;
+
+  --color-line: #e7e3dc;
+  --color-line2: #e0dbd3;
+  --color-line3: #d8d3cb;
+
+  --color-accent: #9e5a33;
+  --color-btnh: #2a2620;
+
+  --color-band: #14120f;
+  --color-bandfg: #f2efea;
+  --color-bandacc: #c98a5f;
+
+  --font-sans: var(--font-schibsted), Helvetica, Arial, sans-serif;
+  --font-display: var(--font-instrument), Georgia, serif;
+  --font-mono: var(--font-jetbrains), monospace;
+}
+
+/* Renk olmayan yardımcı değişkenler — @theme dışında, çünkü Tailwind
+   bunlardan sınıf üretmemeli, doğrudan CSS'te kullanılıyorlar. */
+:root {
+  --stripe: rgba(20, 18, 15, 0.045);
+  --glow-a: rgba(178, 116, 80, 0.3);
+  --glow-b: rgba(96, 110, 124, 0.24);
+  --scrim: rgba(250, 249, 247, 0.55);
+  --grid-op: 0.05;
+  --glyph-rot: 0deg;
+}
+
+/*
+ * Koyu tema `data-hb-theme="dark"` ile açılır — salt media query ile değil.
+ * Neden? Kullanıcının tema tercihi localStorage'da saklanıp sistem
+ * tercihini ezebiliyor; bunu CSS tek başına yapamaz.
+ */
+[data-hb-theme="dark"] {
+  --color-paper: #100f0d;
+  --color-paper2: #15130f;
+  --color-surface: #191713;
+  --color-ph: #181510;
+
+  --color-ink: #f4f1ec;
+  --color-ink2: #a29c93;
+  --color-ink3: #8b857d;
+  --color-ink4: #7c766e;
+  --color-ink5: #635e58;
+  --color-body: #d6d0c7;
+
+  --color-line: #2a2621;
+  --color-line2: #35302a;
+  --color-line3: #423c34;
+
+  --color-accent: #c98a5f;
+  --color-btnh: #ffffff;
+
+  --color-band: #1c1915;
+
+  --stripe: rgba(244, 241, 236, 0.055);
+  --glow-a: rgba(178, 116, 80, 0.22);
+  --glow-b: rgba(120, 140, 158, 0.16);
+  --scrim: rgba(16, 15, 13, 0.62);
+  --grid-op: 0.07;
+  --glyph-rot: 180deg;
+
+  color-scheme: dark;
+}
+
+body {
+  background: var(--color-paper);
+  color: var(--color-ink);
+  font-family: var(--font-sans);
+  -webkit-font-smoothing: antialiased;
+  transition: background-color 0.5s ease, color 0.5s ease;
+}
+
+::selection {
+  background: #e9d9ce;
+}
+
+@keyframes hbUp {
+  from { opacity: 0; transform: translateY(20px); }
+  to   { opacity: 1; transform: none; }
+}
+
+@keyframes hbDriftA {
+  0%, 100% { transform: translate3d(-6%, -4%, 0) scale(1); }
+  50%      { transform: translate3d(8%, 6%, 0) scale(1.18); }
+}
+
+@keyframes hbDriftB {
+  0%, 100% { transform: translate3d(6%, 8%, 0) scale(1.1); }
+  50%      { transform: translate3d(-8%, -6%, 0) scale(1); }
+}
+
+/* Hareket hassasiyeti olan kullanıcılarda animasyon kapanır (erişilebilirlik) */
+@media (prefers-reduced-motion: reduce) {
+  *, *::before, *::after {
+    animation-duration: 0.01ms !important;
+    animation-iteration-count: 1 !important;
+    transition-duration: 0.01ms !important;
+  }
+}

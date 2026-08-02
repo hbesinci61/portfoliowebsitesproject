@@ -1,0 +1,66 @@
+[project]
+name = "portfolio-api"
+version = "0.1.0"
+description = "Haktan Besinci portfolyo sitesinin backend API'si"
+requires-python = ">=3.13"
+dependencies = [
+    "alembic>=1.18.5",
+    "fastapi>=0.141.1",
+    "psycopg[binary]>=3.3.4",
+    "pwdlib[argon2]>=0.3.0",
+    "pydantic-settings>=2.14.2",
+    "pydantic[email]>=2.13.4",
+    "pyjwt>=2.13.0",
+    "sqlalchemy>=2.0.51",
+    "uvicorn[standard]>=0.52.1",
+]
+
+[tool.ruff]
+line-length = 100
+target-version = "py313"
+
+# Bize ait olmayan kodu denetlemiyoruz:
+# - .claude/skills/ -> ui-ux-pro-max paketinin kendi scriptleri (üçüncü taraf)
+# - alembic/versions/ -> Alembic'in ürettiği dosyalar; elle düzenlenmez
+exclude = [".claude", ".venv", "alembic/versions"]
+
+[tool.ruff.lint]
+select = [
+    "E",    # pycodestyle hataları
+    "F",    # pyflakes — kullanılmayan import/değişken, gerçek hatalar
+    "I",    # isort — import sıralaması
+    "UP",   # pyupgrade — eski sözdizimini modernize et
+    "B",    # bugbear — sık yapılan mantık hataları
+    "SIM",  # gereksiz karmaşıklık
+    "DTZ",  # saat dilimsiz datetime kullanımı
+    "RUF",
+]
+ignore = [
+    # FastAPI'de Depends()/Query() varsayılan argümanda ÇAĞRILIR — bu framework'ün
+    # tasarımıdır, hata değil. B008 bunu yanlış pozitif olarak işaretler.
+    "B008",
+    # RUF001-003: "şüpheli unicode karakter" uyarısı. Bu projede yorumlar ve
+    # docstring'ler TÜRKÇE yazılıyor; ı/ş/ğ karakterleri kasıtlıdır, hata değil.
+    "RUF001",
+    "RUF002",
+    "RUF003",
+]
+
+[tool.ruff.lint.per-file-ignores]
+# Testlerde assert kullanımı ve uzun satırlar normaldir.
+"tests/*" = ["E501"]
+
+[tool.pytest.ini_options]
+testpaths = ["tests"]
+# Uyarıları hata say: deprecation'lar birikmeden fark edilsin.
+filterwarnings = ["error", "ignore::DeprecationWarning:testcontainers.*"]
+
+[dependency-groups]
+dev = [
+    "httpx>=0.28.1",
+    "httpx2>=2.9.1",
+    "pytest>=9.1.1",
+    "pytest-asyncio>=1.4.0",
+    "ruff>=0.16.1",
+    "testcontainers[postgres]>=4.15.0",
+]
