@@ -101,6 +101,26 @@ class TestLogin:
         assert yanlis_kullanici == yanlis_parola
 
 
+class TestMe:
+    """GET /api/v1/auth/me — token doğrulama ucu."""
+
+    def test_gecerli_token_kullanici_adini_doner(self, client: TestClient, admin_headers: dict):
+        cevap = client.get("/api/v1/auth/me", headers=admin_headers)
+
+        assert cevap.status_code == 200
+        assert cevap.json()["username"] == "admin"
+
+    def test_tokensiz_401_doner(self, client: TestClient):
+        cevap = client.get("/api/v1/auth/me")
+
+        assert cevap.status_code == 401
+
+    def test_gecersiz_token_401_doner(self, client: TestClient):
+        cevap = client.get("/api/v1/auth/me", headers={"Authorization": "Bearer sahte"})
+
+        assert cevap.status_code == 401
+
+
 class TestKorumaliUclar:
     """Admin uçlarının gerçekten kapalı olduğunun kanıtı."""
 

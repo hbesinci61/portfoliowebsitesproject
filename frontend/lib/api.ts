@@ -66,13 +66,24 @@ async function request<T>(path: string, init?: RequestInit): Promise<T> {
 /**
  * Bir sektörün yayınlanmış işleri.
  *
- * `revalidate: 300` — sayfa statik üretilir ve 5 dakikada bir tazelenir.
- * Portfolyo verisi saniyelik güncellik istemez; her ziyarette DB'ye gitmek
- * gereksiz gecikme ve yük demektir.
+ * ÖNBELLEK YOK — `cache: "no-store"`. Bu bilinçli bir GERİ ADIM.
+ *
+ * Önce `revalidate: 300` ile önbelleğe alıyorduk. Sonuç: panelden iş eklenince
+ * site 5 dakikaya kadar eskiyi gösteriyordu ve "site bozuk" hissi veriyordu.
+ * Talep üzerine yenileme (revalidateTag/revalidatePath) denendi, Next 16'nın
+ * yeniden tasarlanan önbellek API'sinde bu kurulumda çalışmadı.
+ *
+ * Karar: önbelleği tamamen kaldırmak. Gerekçe ölçek — site günde birkaç yüz
+ * istek alacak ve bu sorgu tek bir indeksli SELECT. Önbellek buradan kayda
+ * değer bir hız kazandırmıyordu; karşılığında gerçek bir kullanım sorunu ve
+ * anlaşılması zor bir davranış getiriyordu.
+ *
+ * Trafik ciddi biçimde artarsa önbellek geri gelmeli — ama o zaman
+ * "yeni içerik ne zaman görünecek" sorusunun cevabı da tasarlanmalı.
  */
 export async function getWorks(sectorEnum: string): Promise<Work[]> {
   return request<Work[]>(`/api/v1/works?sector=${encodeURIComponent(sectorEnum)}`, {
-    next: { revalidate: 300 },
+    cache: "no-store",
   });
 }
 

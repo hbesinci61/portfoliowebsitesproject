@@ -5,7 +5,7 @@ import { Container } from "@/components/ui/Container";
 import { EmptyNoteText } from "@/components/work/EmptyNoteText";
 import { SectorHeader } from "@/components/work/SectorHeader";
 import { WorkGrid } from "@/components/work/WorkGrid";
-import { SECTORS, getSector, sectorToEnum } from "@/content/sectors";
+import { getSector, sectorToEnum } from "@/content/sectors";
 import { getWorks } from "@/lib/api";
 import type { Work } from "@/types/work";
 
@@ -17,13 +17,21 @@ import type { Work } from "@/types/work";
  * İçindeki dile duyarlı parçalar ("use client" olanlar) ayrı bileşenlerde.
  */
 
-// Bu 6 sektör dışında bir yol istenirse 404 — /portfolyo/asdf gibi uydurma
-// adresler sayfa üretmeye çalışmasın.
-export const dynamicParams = false;
+/**
+ * Bu sayfa HER İSTEKTE sunucuda render edilir, önbelleğe alınmaz.
+ *
+ * Neden statik değil? Panelden eklenen bir iş anında görünsün diye.
+ * Statik + ISR denendi ve "eklediğim proje sitede yok" sorununa yol açtı;
+ * ayrıntılı gerekçe lib/api.ts → getWorks içinde.
+ *
+ * Maliyeti: sayfa başına bir API çağrısı + bir indeksli SELECT. Bu ölçekte
+ * ihmal edilebilir. Trafik ciddi artarsa önbellek geri gelmeli.
+ */
+export const dynamic = "force-dynamic";
 
-export function generateStaticParams() {
-  return SECTORS.map((s) => ({ sector: s.id }));
-}
+// generateStaticParams KALDIRILDI: dinamik render'da önceden üretim yapılmıyor,
+// dolayısıyla işlevi kalmamıştı. Geçersiz sektör koruması aşağıda notFound()
+// ile açıkça yapılıyor — daha okunur ve framework davranışına bağlı değil.
 
 export async function generateMetadata({
   params,

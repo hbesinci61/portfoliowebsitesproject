@@ -94,3 +94,23 @@ def require_admin(
         )
 
     return str(payload["sub"])
+
+
+class MeResponse(BaseModel):
+    username: str
+
+
+# require_admin'den SONRA tanımlı olmalı — Python dosyayı yukarıdan aşağı okur,
+# bağımlılık olarak kullanılan fonksiyon o satırda tanımlanmış olmalıdır.
+@router.get("/me", response_model=MeResponse)
+def me(username: Annotated[str, Depends(require_admin)]) -> MeResponse:
+    """Token geçerli mi? Geçerliyse kimin olduğunu söyler.
+
+    Kullanım yeri: frontend'in `/api/revalidate` route handler'ı, kendisine
+    gelen isteğin gerçekten yöneticiden geldiğini doğrulamak için buraya sorar.
+    Panel de token'ın süresi dolmuşsa erkenden anlayabilir.
+
+    Kendi başına hiçbir iş yapmaz; tek görevi "bu token geçerli mi" sorusuna
+    ucuz bir cevap vermek.
+    """
+    return MeResponse(username=username)

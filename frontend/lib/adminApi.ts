@@ -115,6 +115,10 @@ export function listWorks(sector: SectorEnum): Promise<AdminWork[]> {
   return adminRequest<AdminWork[]>(`/api/v1/admin/works?sector=${sector}`);
 }
 
+// NOT: Burada bir zamanlar "önbelleği tazele" çağrısı vardı. Artık gerek yok —
+// public sektör sayfaları önbelleğe alınmıyor (bkz. lib/api.ts → getWorks),
+// yani kaydettiğin iş bir sonraki sayfa yüklemesinde zaten görünür.
+
 export function createWork(data: WorkInput): Promise<AdminWork> {
   return adminRequest<AdminWork>("/api/v1/admin/works", {
     method: "POST",
