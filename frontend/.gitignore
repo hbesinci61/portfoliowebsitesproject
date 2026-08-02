@@ -32,6 +32,10 @@ yarn-error.log*
 
 # env files (can opt-in for committing if needed)
 .env*
+# Ornek dosya commit EDILIR: projeyi klonlayan hangi degiskenlerin gerektigini
+# baska turlu bilemez. Icinde gercek deger yok, yalnizca anahtar isimleri.
+# Bu satir sart cunku ic ice .gitignore, kok dizindekini ezer.
+!.env.local.example
 
 # vercel
 .vercel
