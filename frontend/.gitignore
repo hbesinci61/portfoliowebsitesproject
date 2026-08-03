@@ -43,3 +43,9 @@ yarn-error.log*
 # typescript
 *.tsbuildinfo
 next-env.d.ts
+
+# NOT: `vercel link` buraya ".vercel" ve ".env*" satirlarini TEKRAR ekler.
+# Ikisi de yukarida zaten var. Mukerrer ".env*" satiri sona eklenirse
+# yukaridaki "!.env.local.example" istisnasini EZER (git'te son eslesen
+# kural kazanir) ve ornek dosya sessizce yok sayilmaya baslar.
+# Yeniden belirirse buradan sil.

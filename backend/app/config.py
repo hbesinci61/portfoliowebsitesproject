@@ -24,6 +24,27 @@ class Settings(BaseSettings):
     database_url: str
     debug: bool = False
 
+    @field_validator("database_url", mode="after")
+    @classmethod
+    def _normalize_driver(cls, v: str) -> str:
+        """Bağlantı adresini psycopg 3 sürücüsüne sabitler.
+
+        NEDEN GEREKLİ? Barındırma sağlayıcıları (Neon, Vercel Storage, Supabase,
+        Railway) adresi `postgresql://` önekiyle verir. SQLAlchemy bu öneki
+        görünce VARSAYILAN sürücüyü, yani psycopg2'yi arar — biz psycopg 3
+        kullandığımız için "ModuleNotFoundError: psycopg2" ile patlar.
+
+        Hata mesajı sorunu hiç anlatmaz ve bulması can sıkıcıdır. Öneki elle
+        düzeltmek yerine burada normalleştiriyoruz: kopyala-yapıştır ne gelirse
+        gelsin çalışsın.
+
+        `postgres://` biçimi de eski sağlayıcılarda görülür, o da kapsanıyor.
+        """
+        for eski in ("postgresql+psycopg2://", "postgresql://", "postgres://"):
+            if v.startswith(eski):
+                return "postgresql+psycopg://" + v[len(eski) :]
+        return v
+
     # NoDecode olmadan pydantic-settings, list[str] tipli bir alanı ortam
     # değişkeninden okurken ÖNCE JSON parse etmeye çalışır ve
     # "http://localhost:3000" geçerli JSON olmadığı için hata verir.
