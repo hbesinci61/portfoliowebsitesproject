@@ -2,6 +2,7 @@
 
 import { useState } from "react";
 
+import { KapakYukle } from "@/components/admin/KapakYukle";
 import { SECTORS, sectorToEnum } from "@/content/sectors";
 import type { AdminWork, WorkInput } from "@/lib/adminApi";
 import type { SectorEnum, WorkTag } from "@/types/work";
@@ -132,16 +133,24 @@ export function WorkForm({
         </select>
       </label>
 
-      <label>
-        <span className={LABEL}>Kapak görseli yolu</span>
+      <KapakYukle
+        deger={form.coverUrl}
+        onDegisti={(url) => setForm({ ...form, coverUrl: url })}
+      />
+
+      <label className="sm:col-span-2">
+        <span className={LABEL}>…veya adresi elle gir</span>
         <input
           value={form.coverUrl ?? ""}
           onChange={(e) =>
             setForm({ ...form, coverUrl: e.target.value || null })
           }
-          placeholder="/work/oteller-01.webp"
+          placeholder="https://… veya /work/oteller-01.webp"
           className={INPUT}
         />
+        {/* Elle giriş KALIYOR: dosyası elde olmayan, başka bir yerde barınan
+            bir kapak kullanmak isteyebilirsin. Yükleyici asıl yol, bu kaçış
+            yolu — ikisi de aynı alana yazıyor. */}
       </label>
 
       <label>
