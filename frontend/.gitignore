@@ -49,3 +49,4 @@ next-env.d.ts
 # yukaridaki "!.env.local.example" istisnasini EZER (git'te son eslesen
 # kural kazanir) ve ornek dosya sessizce yok sayilmaya baslar.
 # Yeniden belirirse buradan sil.
+# (2026-08-04: `vercel blob create-store` tekrar ekledi, silindi.)
