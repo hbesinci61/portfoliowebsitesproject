@@ -8,6 +8,7 @@ import {
 import { Footer } from "@/components/layout/Footer";
 import { Navbar } from "@/components/layout/Navbar";
 import { PrefsProvider } from "@/lib/prefs";
+import { SITE_URL } from "@/lib/site-url";
 
 import "./globals.css";
 
@@ -43,14 +44,59 @@ const jetbrains = JetBrains_Mono({
   display: "swap",
 });
 
+const ACIKLAMA =
+  "Oteller, kafeler ve butik markalar için sakin, hızlı ve iş yapan web siteleri. İstanbul.";
+
 export const metadata: Metadata = {
+  // metadataBase OLMADAN göreli görsel yolları (örn. "/og.png") mutlak adrese
+  // çevrilemez; sosyal medya paylaşımlarında önizleme görseli boş çıkar.
+  // Next.js bunu belirtmezsen build sırasında uyarır.
+  metadataBase: new URL(SITE_URL),
+
   title: {
     default: "Haktan Beşinci — Yerel işletmeler için web tasarım",
     // %s, alt sayfaların kendi başlığıyla dolar.
     template: "%s — Haktan Beşinci",
   },
-  description:
-    "Oteller, kafeler ve butik markalar için sakin, hızlı ve iş yapan web siteleri. İstanbul.",
+  description: ACIKLAMA,
+
+  // Arama sonuçlarında ve paylaşımlarda görünen isim
+  applicationName: "Haktan Beşinci",
+  authors: [{ name: "Haktan Beşinci" }],
+  creator: "Haktan Beşinci",
+
+  // Anahtar kelimeler Google için artık bir sıralama sinyali DEĞİL, ama
+  // bazı küçük arama motorları ve site içi araçlar hâlâ okur. Zararsız.
+  keywords: [
+    "web tasarım",
+    "otel web sitesi",
+    "kafe web sitesi",
+    "restoran web sitesi",
+    "butik otel",
+    "İstanbul web tasarım",
+    "frontend",
+  ],
+
+  // WhatsApp, LinkedIn, X gibi yerlerde link paylaşıldığında görünen kart.
+  // Olmadan önizleme çıplak bir link gibi görünür — profesyonel durmaz.
+  openGraph: {
+    type: "website",
+    locale: "tr_TR",
+    url: SITE_URL,
+    siteName: "Haktan Beşinci",
+    title: "Haktan Beşinci — Yerel işletmeler için web tasarım",
+    description: ACIKLAMA,
+  },
+  twitter: {
+    card: "summary_large_image",
+    title: "Haktan Beşinci — Yerel işletmeler için web tasarım",
+    description: ACIKLAMA,
+  },
+
+  robots: {
+    index: true,
+    follow: true,
+  },
 };
 
 export default function RootLayout({

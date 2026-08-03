@@ -20,6 +20,9 @@ websiteporfolios/
 - Ana sayfa, 6 sektör sayfası, hakkımda, iletişim
 - TR / EN dil geçişi, açık / koyu tema (tercih tarayıcıda saklanır)
 - İletişim formu — mesaj veritabanına yazılır, IP başına dakikada 5 istek sınırı
+- SEO: `sitemap.xml`, `robots.txt` ve paylaşım görseli otomatik üretilir.
+  Site adresi koda gömülü değil; kendi alan adını bağladığında üçü de
+  kendiliğinden güncellenir (`lib/site-url.ts`).
 
 **Yönetim paneli** (`/admin`)
 - JWT ile giriş; parola Argon2 ile hash'lenir
