@@ -189,7 +189,7 @@ backend/
 │   ├── works/             model · şema · repository · service · router
 │   └── contact/           model · şema · repository · service · router
 ├── alembic/versions/      migration dosyaları
-└── tests/                 113 test
+└── tests/                 136 test
 
 frontend/
 ├── app/                   sayfalar (App Router)
@@ -234,6 +234,15 @@ Tam ve güncel sözleşme `/docs` adresinde (FastAPI otomatik üretir).
   yeni bir uç eklendiğinde korumasız kalması imkânsız olsun diye.
 - `.env` commit edilmez. `ADMIN_PASSWORD_HASH` veya `JWT_SECRET` boşsa giriş
   ucu 503 döner, yani yapılandırılmadan admin açılmaz.
+- Giriş ucu kaba kuvvete karşı sınırlıdır: IP başına 5 dakikada 5 **başarısız**
+  deneme. Argon2'nin yavaşlığı tek başına yeterli değil — saldırgan paralel
+  istekle onu aşar. Yalnızca başarısızlar sayılır, yoksa yönetici kendi
+  paneline girdiği için kilitlenirdi.
+- Aynı adres ikinci kez eklenemez (409). Engellenmeseydi sektör sayfasında
+  aynı kart iki kez çıkardı.
+- Otomatik dokümantasyon (`/docs`) yalnızca `DEBUG=true` iken açıktır. Bu bir
+  güvenlik sınırı değil — uçlar zaten korumalı — ama saldırgana hazır bir
+  API haritası vermemek ucuz bir önlem.
 - Rate limiter sayacı **veritabanında** tutulur, bellekte değil. İlk sürüm
   bir Python sözlüğü kullanıyordu; serverless'ta her çağrı ayrı süreçte
   çalışabildiği için sayaç her seferinde sıfırlanıyor, yani sınır hiç

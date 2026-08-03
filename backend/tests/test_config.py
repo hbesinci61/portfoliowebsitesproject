@@ -112,6 +112,45 @@ class TestBozukHashTespiti:
         assert _ayar(jwt_secret="s", admin_password_hash=GECERLI_HASH).auth_config_problems == []
 
 
+class TestSessizceBozulmusHash:
+    """Onek ve uzunluk DOGRU gorunen ama cozulemeyen hash.
+
+    YASANMIS SENARYO: 97 karakterlik hash terminalde satir sonuna sariyor;
+    fareyle secerken ortadan bir karakter dusuyor. Sonuc onek kontrolunu de
+    uzunluk kontrolunu de gecer, ama dogrulama SESSIZCE False doner —
+    "yanlis parola" (401) ile birebir ayni gorunur ve yonetici parolasini
+    yanlis hatirladigini sanip saatlerce dener.
+
+    Olculmus davranis (bkz. argon2-cffi):
+      VerifyMismatchError -> hash SAGLAM, yalnizca parola tutmadi
+      VerificationError   -> hash COZULEMEDI
+    pwdlib bu ayrimi yutup ikisine de False dondugu icin kontrol burada.
+    """
+
+    # Ortadan bir karakter dusmus hali: uzunluk 96, onek saglam, '$' sayisi 5.
+    ORTADAN_KARAKTER_DUSMUS = GECERLI_HASH[:40] + GECERLI_HASH[41:]
+
+    def test_bozuk_hash_yapilandirilmamis_sayilir(self):
+        ayar = _ayar(jwt_secret="s", admin_password_hash=self.ORTADAN_KARAKTER_DUSMUS)
+
+        assert ayar.auth_configured is False
+
+    def test_sorun_cozulemiyor_diye_bildirilir(self):
+        """Mesaj yonetlciyi dogru yere baksin diye acik olmali."""
+        ayar = _ayar(jwt_secret="s", admin_password_hash=self.ORTADAN_KARAKTER_DUSMUS)
+
+        assert any("cozulemiyor" in s for s in ayar.auth_config_problems)
+
+    def test_araya_bosluk_girmis_hash_yakalanir(self):
+        bozuk = GECERLI_HASH[:50] + " " + GECERLI_HASH[50:]
+
+        assert _ayar(jwt_secret="s", admin_password_hash=bozuk).auth_configured is False
+
+    def test_saglam_hash_bu_kontrolden_gecer(self):
+        """Kontrol fazla hassas olmamali: gecerli hash reddedilirse giris hic acilmaz."""
+        assert _ayar(jwt_secret="s", admin_password_hash=GECERLI_HASH).auth_configured is True
+
+
 class TestKopyalaYapistirKiri:
     """Gorunmez karakterler dogrulamayi SESSIZCE bozar.
 

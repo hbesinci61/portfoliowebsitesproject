@@ -8,7 +8,11 @@ from typing import ClassVar
 
 import pytest
 from fastapi.testclient import TestClient
+from sqlalchemy import select
+from sqlalchemy.orm import Session
 
+from app.common import login_guard
+from app.common.models import LoginAttempt
 from app.common.security import (
     create_access_token,
     decode_access_token,
@@ -99,6 +103,122 @@ class TestLogin:
         ).json()["detail"]
 
         assert yanlis_kullanici == yanlis_parola
+
+
+class TestGirisDenemeSiniri:
+    """Kaba kuvvete karsi: ayni kaynaktan art arda basarisiz giris engellenir.
+
+    Iletisim formu sinirliydi ama GIRIS ucu sinirsizdi - oysa saldirganin asil
+    hedefi burasi. Argon2'nin yavasligi (~100ms) tek basina yeterli degil;
+    paralel istekle asilir.
+    """
+
+    YANLIS: ClassVar[dict[str, str]] = {"username": "admin", "password": "yanlis-parola"}
+
+    @staticmethod
+    def _limiti_doldur(client: TestClient) -> None:
+        for _ in range(login_guard.LIMIT):
+            client.post("/api/v1/auth/login", json=TestGirisDenemeSiniri.YANLIS)
+
+    def test_limit_asilinca_429_doner(self, client: TestClient):
+        self._limiti_doldur(client)
+
+        cevap = client.post("/api/v1/auth/login", json=self.YANLIS)
+
+        assert cevap.status_code == 429
+
+    def test_limit_altinda_hala_401_doner(self, client: TestClient):
+        """Sinir, yanlis parolanin cevabini degistirmemeli - sadece sayiyi sinirlar."""
+        cevap = client.post("/api/v1/auth/login", json=self.YANLIS)
+
+        assert cevap.status_code == 401
+
+    def test_limit_asilinca_DOGRU_parola_da_beklemeli(self, client: TestClient):
+        """Aksi halde sinir hicbir ise yaramazdi: saldirgan denemeye devam ederdi."""
+        self._limiti_doldur(client)
+
+        cevap = client.post("/api/v1/auth/login", json={"username": "admin", "password": PAROLA})
+
+        assert cevap.status_code == 429
+
+    def test_basarili_girisler_sayaci_doldurmaz(self, client: TestClient):
+        """Yalnizca BASARISIZ denemeler sayilir.
+
+        Basarililari da saysaydik yoneticiyi kendi paneline girdigi icin
+        kilitlemis olurduk.
+        """
+        dogru = {"username": "admin", "password": PAROLA}
+        for _ in range(login_guard.LIMIT + 2):
+            cevap = client.post("/api/v1/auth/login", json=dogru)
+
+        assert cevap.status_code == 200
+
+    def test_retry_after_basligi_ne_kadar_bekleyecegini_soyler(self, client: TestClient):
+        self._limiti_doldur(client)
+
+        cevap = client.post("/api/v1/auth/login", json=self.YANLIS)
+
+        assert cevap.headers["Retry-After"] == str(login_guard.WINDOW_SECONDS)
+
+    def test_basarisiz_deneme_veritabanina_yazilir(self, client: TestClient, db: Session):
+        """Sayac BELLEKTE tutulamaz: serverless'ta her cagri ayri surecte
+        calisabilir ve bellekteki sayac her seferinde sifirlanir."""
+        client.post("/api/v1/auth/login", json=self.YANLIS)
+
+        assert db.execute(select(LoginAttempt)).scalars().all() != []
+
+    def test_ham_ip_saklanmaz(self, client: TestClient, db: Session):
+        """Taniyabilmek yeterli, bilmek gerekmiyor - gereksiz kisisel veri tutmuyoruz."""
+        client.post("/api/v1/auth/login", json=self.YANLIS)
+
+        kayit = db.execute(select(LoginAttempt)).scalars().first()
+        assert kayit is not None
+        assert kayit.ip_hash != "testclient"
+        assert len(kayit.ip_hash or "") == 64  # SHA-256 onaltilik gosterimi
+
+
+class TestBozukHashileGiris:
+    """Bozuk hash 401 DEGIL 503 dondurmeli.
+
+    401 "parolan yanlis" demektir ve yoneticiyi parolasini degistirmeye iter.
+    Bozuk hash ise bir YAPILANDIRMA hatasidir; parola degistirmek cozmez.
+    Bu ayrim yapilmadigi icin bu projede bir oturum boyunca yanlis yerde
+    arandi — testi o yuzden var.
+    """
+
+    @staticmethod
+    def _bozuk_hash() -> str:
+        """Gercek bir hash'ten ortadan bir karakter dusur.
+
+        Sonuc onek kontrolunu de uzunluk kontrolunu de gecer; yani eski kod
+        bunu "gecerli yapilandirma" sayip 401 donerdi.
+        """
+        saglam = hash_password("bu-parola-hicbir-yerde-kullanilmiyor")
+        return saglam[:40] + saglam[41:]
+
+    def test_bozuk_hash_503_doner(self, client: TestClient, monkeypatch):
+        from app.config import settings
+
+        monkeypatch.setattr(settings, "admin_password_hash", self._bozuk_hash())
+
+        cevap = client.post("/api/v1/auth/login", json={"username": "admin", "password": PAROLA})
+
+        assert cevap.status_code == 503
+
+    def test_mesaj_sorunun_yapilandirmada_oldugunu_soyler(self, client: TestClient, monkeypatch):
+        from app.config import settings
+
+        monkeypatch.setattr(settings, "admin_password_hash", self._bozuk_hash())
+
+        cevap = client.post("/api/v1/auth/login", json={"username": "admin", "password": PAROLA})
+
+        assert "cozulemiyor" in cevap.json()["detail"]
+
+    def test_saglam_hash_ile_giris_calismaya_devam_eder(self, client: TestClient):
+        """Kontrol fazla hassas olsaydi giris hic acilmazdi."""
+        cevap = client.post("/api/v1/auth/login", json={"username": "admin", "password": PAROLA})
+
+        assert cevap.status_code == 200
 
 
 class TestMe:

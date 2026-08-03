@@ -41,9 +41,12 @@ router = APIRouter(prefix="...", dependencies=[Depends(require_admin)])
 yazsaydık birini unutmak an meselesiydi ve unutulan uç sessizce herkese
 açık kalırdı — fark edilmesi çok zor bir güvenlik açığı.
 
-**Public tarafta neden sayfalama yok?** Bir sektörde en fazla birkaç düzine iş
-olacak ve sayfa hepsini tek ekranda gösteriyor. Sayfalama burada kullanılmayan
-karmaşıklık olurdu. Admin tarafında tüm sektörler birlikte listelendiği için var.
+**İş listelerinde neden sayfalama yok?** Ne public'te ne admin'de var — ikisi de
+sektör sektör listeliyor ve bir sektörde en fazla birkaç düzine iş olacak.
+Sayfalama burada kullanılmayan karmaşıklık olurdu.
+
+Sayfalama **yalnızca mesaj listesinde** var (`/admin/contact-messages`): mesajlar
+tek bir yığın halinde birikir ve sayıları sınırsızdır.
 
 **Neden `GET /works/{id}` yok?** Tasarımda iş detay sayfası yok — kart doğrudan
 canlı siteye gidiyor. Kullanılmayan endpoint yazılmaz.
@@ -135,10 +138,14 @@ Detayı logla, istemciye özet dön. Prod'da `debug=False`.
 
 ## Sayfalama
 
-Sadece admin listelerinde: `?page=1&size=20`
+Sadece **mesaj listesinde** (`GET /api/v1/admin/contact-messages`): `?page=1&size=20`
 Varsayılan `size` **20**, üst sınır **100** (`Query(default=20, le=100)`).
 
 **Neden sınır?** `size=1000000` gönderen bir istemci tüm tabloyu belleğe çeker.
+
+**İş listelerinde neden yok?** Hem public hem admin tarafı sektöre göre
+listeliyor; bir sektörde en fazla birkaç düzine iş olacak. Sayfalama orada
+kullanılmayan karmaşıklık olurdu — mesajlar ise sınırsız birikir, fark bu.
 
 ## CORS
 
@@ -162,6 +169,14 @@ sitenin kullanıcının oturumuyla API'ne istek atmasına izin verir.
 - İletişim formu **rate-limit**'lenir (spam): IP başına dakikada 5 mesaj.
   Sayaç **veritabanında** tutulur — bellekte tutulamaz, çünkü serverless'ta
   her çağrı ayrı süreçte çalışabilir ve sayaç sıfırlanır.
+- **Giriş ucu da rate-limit'lenir** (kaba kuvvet): IP başına 5 dakikada 5
+  **başarısız** deneme (`login_guard.py`, `login_attempts` tablosu). Argon2'nin
+  yavaşlığı tek başına yeterli değildir; saldırgan paralel istekle onu aşar.
+  Yalnızca başarısızlar sayılır — başarılıları da saymak yöneticiyi kendi
+  paneline girdiği için kilitlerdi. Sınır kontrolü parola doğrulamasından
+  **önce** yapılır, yoksa sınırın engellemek istediği yükü sınırın kendisi üretir.
+- **Aynı URL ikinci kez eklenemez** → 409 (`ConflictError`). Engellenmezse
+  sektör sayfasında aynı kart iki kez çıkar.
 - IP **ham saklanmaz**, tuzlanmış hash'i saklanır (`ip_hash`). Rate limiting
   için tanımak yeterli, bilmek gerekmiyor — gereksiz kişisel veri tutma.
 - Gelen `message` içeriği HTML olarak render edilecekse frontend'te escape edilir;

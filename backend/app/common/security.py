@@ -12,8 +12,10 @@
 """
 
 from datetime import UTC, datetime, timedelta
+from functools import lru_cache
 from typing import Any
 
+import argon2
 import jwt
 from pwdlib import PasswordHash
 
@@ -43,6 +45,40 @@ def verify_password(plain: str, hashed: str) -> bool:
     except Exception:
         # Bozuk/eksik hash formatı da "doğrulanamadı" demektir.
         return False
+
+
+@lru_cache(maxsize=8)
+def hash_saglam_mi(hashed: str) -> bool:
+    """Hash YAPISAL olarak sağlam mı? Parolayla ilgisi yoktur.
+
+    NEDEN AYRI BİR KONTROL GEREKTİ?
+    `verify_password` bozuk hash'te de yanlış parolada da `False` döner —
+    ikisi dışarıdan birbirinden ayırt edilemez. Oysa bunlar farklı şeyler:
+    bozuk hash bir YAPILANDIRMA hatasıdır (503), yanlış parola bir kimlik
+    hatasıdır (401). İkisini aynı saymak yöneticiyi parolasını değiştirmeye
+    iter, oysa sorun orada değildir. (Bu senaryo bu projede birebir yaşandı.)
+
+    NASIL AYIRIYORUZ? Ölçüldü: argon2-cffi iki farklı istisna fırlatıyor.
+        VerifyMismatchError -> hash okundu, yalnızca parola tutmadı → SAĞLAM
+        VerificationError   -> hash çözülemedi                      → BOZUK
+    pwdlib bu ayrımı yutup ikisine de `False` döndüğü için kütüphaneyi
+    doğrudan çağırıyoruz.
+
+    NEDEN `lru_cache`? Argon2 doğrulaması KASITLI olarak yavaştır (~100ms) ve
+    bu kontrol her giriş denemesinde çalışır. Hash uygulama ömrü boyunca
+    değişmediği için sonucu önbelleklemek güvenli.
+    """
+    try:
+        argon2.PasswordHasher().verify(hashed, "__yapisal-kontrol-parolasi__")
+    except argon2.exceptions.VerifyMismatchError:
+        # Hash okunabildi; parolanın tutmaması beklenen sonuç.
+        return True
+    except Exception:
+        # VerificationError, InvalidHashError, tanınmayan biçim — hepsi bozuk.
+        return False
+
+    # Buraya düşmesi için uydurma parolanın gerçekten tutması gerekirdi.
+    return True
 
 
 def create_access_token(subject: str) -> str:

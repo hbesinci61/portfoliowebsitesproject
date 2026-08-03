@@ -26,7 +26,7 @@ sıralaması değişir: **önce uygulanabilir adımlar, sonra kısa açıklama.*
 
 ## ⚠️ Mevcut Durum
 
-**Backend API + frontend + yönetim paneli çalışıyor** (113 backend testi geçiyor).
+**Backend API + frontend + yönetim paneli çalışıyor** (136 backend testi geçiyor).
 Yönetim paneli: `http://localhost:3000/admin` (giriş: `/admin/giris`).
 
 **Canlıda (Vercel):** frontend `haktanwebportfolio.vercel.app`, backend

@@ -8,7 +8,7 @@ HTTP'ye çeviriyi router yapar.
 
 from sqlalchemy.orm import Session
 
-from app.common.errors import NotFoundError
+from app.common.errors import ConflictError, NotFoundError
 from app.works import repository
 from app.works.enums import Sector
 from app.works.models import Work
@@ -43,7 +43,27 @@ def get(db: Session, work_id: int) -> Work:
     return work
 
 
+def _url_cakismasi_var_mi(db: Session, url: str, *, haric_tutulan_id: int | None = None) -> bool:
+    """Bu adres başka bir kayıtta kullanılıyor mu?
+
+    `haric_tutulan_id` GÜNCELLEME için: kaydın kendi adresi kendisiyle
+    çakışmamalı. Olmasaydı bir işin sadece başlığını düzeltmek imkânsız
+    hale gelirdi — kendi URL'sine takılırdı.
+    """
+    mevcut = repository.find_by_url(db, url)
+    return mevcut is not None and mevcut.id != haric_tutulan_id
+
+
 def create(db: Session, data: WorkCreate) -> Work:
+    """Yeni iş ekler.
+
+    AYNI ADRES İKİNCİ KEZ EKLENEMEZ. Kural `03-rest-api.md`'de 409 olarak
+    tanımlı. Engellenmezse sektör sayfasında aynı kart iki kez çıkar ve
+    hangisinin silineceği belirsizleşir.
+    """
+    if _url_cakismasi_var_mi(db, str(data.url)):
+        raise ConflictError(f"Bu adres zaten kayitli: {data.url}")
+
     work = Work(
         sector=data.sector,
         title=data.title.strip(),
@@ -64,6 +84,9 @@ def create(db: Session, data: WorkCreate) -> Work:
 def update(db: Session, work_id: int, data: WorkUpdate) -> Work:
     """Tam değiştirme (PUT). Kayıt yoksa NotFoundError."""
     work = get(db, work_id)
+
+    if _url_cakismasi_var_mi(db, str(data.url), haric_tutulan_id=work_id):
+        raise ConflictError(f"Bu adres zaten kayitli: {data.url}")
 
     work.sector = data.sector
     work.title = data.title.strip()

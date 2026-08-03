@@ -5,8 +5,6 @@
                                   modül    değişken adı
 """
 
-from http import HTTPStatus
-
 from fastapi import FastAPI, Request, status
 from fastapi.encoders import jsonable_encoder
 from fastapi.exceptions import RequestValidationError
@@ -16,18 +14,40 @@ from starlette.exceptions import HTTPException as StarletteHTTPException
 
 from app.common.auth import router as auth_router
 from app.common.errors import ConflictError, NotFoundError, RateLimitExceeded
-from app.common.problem import dogrulama_hatasini_metne_cevir, problem
+from app.common.problem import (
+    dogrulama_hatasini_metne_cevir,
+    problem,
+    status_basligi,
+)
 from app.config import settings
 from app.contact.admin_router import router as contact_admin_router
 from app.contact.router import router as contact_router
 from app.works.admin_router import router as works_admin_router
 from app.works.router import router as works_router
 
+
+def dokuman_adresleri(debug: bool) -> dict[str, str | None]:
+    """Otomatik dokümantasyon adresleri — prod'da kapalı.
+
+    NEDEN KAPATIYORUZ? `/docs` ve `/openapi.json` tüm uçları, gövde şemalarını
+    ve alan adlarını tek sayfada listeler. Uçlar zaten korumalı, yani bu bir
+    güvenlik SINIRI değil; ama saldırgana hazır bir harita vermemek ucuz bir
+    önlem. Geliştirirken açık kalır, çünkü orada işe yarayan asıl araç bu.
+
+    Fonksiyon olarak ayrıldı ki iki dal da test edilebilsin: `app` nesnesi
+    import anında bir kez kurulduğu için, bu mantık orada gömülü kalsaydı
+    "prod'da gerçekten kapanıyor mu" sorusu test edilemezdi.
+    """
+    if debug:
+        return {"docs_url": "/docs", "redoc_url": "/redoc", "openapi_url": "/openapi.json"}
+    return {"docs_url": None, "redoc_url": None, "openapi_url": None}
+
+
 app = FastAPI(
     title="Portfolio API",
     description="Haktan Beşinci portfolyo sitesinin backend'i",
     version="0.1.0",
-    # Prod'da otomatik dokümanı kapatmak istersen: docs_url=None
+    **dokuman_adresleri(settings.debug),
 )
 
 # CORS: tarayıcı, bir sayfanın kendi adresinden BAŞKA bir adrese istek atmasını
@@ -119,7 +139,7 @@ def _http_exception(request: Request, exc: StarletteHTTPException) -> JSONRespon
     yanit = problem(
         request=request,
         status=exc.status_code,
-        title=HTTPStatus(exc.status_code).phrase,
+        title=status_basligi(exc.status_code),
         detail=detay,
     )
     for k, v in (exc.headers or {}).items():

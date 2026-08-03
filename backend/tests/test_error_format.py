@@ -93,6 +93,26 @@ class TestBasliklarKorunuyor:
         assert cevap.headers["Retry-After"] == "60"
 
 
+class TestStandartDisiStatusKodu:
+    """`HTTPStatus(599)` ValueError firlatir.
+
+    Handler icinde yakalanmadigi icin, standart disi bir kod ureten herhangi
+    bir bilesen (ucuncu taraf middleware, vekil) yanitin sessizce 500'e
+    donusmesine yol acardi - ustelik ASIL hatayi gizleyerek. Hata biciminin
+    gorevi hatayi anlasilir kilmak; kendisi yeni bir hata uretmemeli.
+    """
+
+    def test_bilinmeyen_kod_coke_yol_acmaz(self):
+        from app.common.problem import status_basligi
+
+        assert status_basligi(599) == "Error"
+
+    def test_bilinen_kod_standart_adini_verir(self):
+        from app.common.problem import status_basligi
+
+        assert status_basligi(404) == "Not Found"
+
+
 class TestGuvenlik:
     def test_hata_govdesi_sql_ya_da_traceback_sizdirmaz(self, client: TestClient):
         cevap = client.get("/api/v1/works?sector=GECERSIZ")

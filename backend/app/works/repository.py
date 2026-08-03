@@ -38,6 +38,17 @@ def find_by_sector(db: Session, sector: Sector, *, published_only: bool) -> list
     return list(db.execute(stmt).scalars().all())
 
 
+def find_by_url(db: Session, url: str) -> Work | None:
+    """Bu adres zaten kayıtlı mı?
+
+    Karşılaştırma tam eşleşme. Adresler şemadan geçerken Pydantic'in `HttpUrl`
+    tipi tarafından normalleştirildiği için (küçük harfe çevrilmiş alan adı,
+    sondaki `/`) iki taraf da aynı biçimde gelir — "aynı adres farklı yazım"
+    sorunu burada doğmaz.
+    """
+    return db.execute(select(Work).where(Work.url == url)).scalars().first()
+
+
 def find_by_id(db: Session, work_id: int) -> Work | None:
     """Tek kayıt. Bulunamazsa None döner — istisna FIRLATMAZ.
 

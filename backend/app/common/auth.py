@@ -2,16 +2,20 @@
 
 from typing import Annotated
 
-from fastapi import APIRouter, Depends, HTTPException, status
+from fastapi import APIRouter, Depends, HTTPException, Request, status
 from fastapi.security import HTTPAuthorizationCredentials, HTTPBearer
 from pydantic import BaseModel
+from sqlalchemy.orm import Session
 
+from app.common import login_guard
+from app.common.rate_limit import client_ip, hash_ip
 from app.common.security import (
     create_access_token,
     decode_access_token,
     verify_password,
 )
 from app.config import settings
+from app.database import get_db
 
 router = APIRouter(prefix="/api/v1/auth", tags=["auth"])
 
@@ -33,12 +37,20 @@ class TokenResponse(BaseModel):
 
 
 @router.post("/login", response_model=TokenResponse)
-def login(data: LoginRequest) -> TokenResponse:
+def login(
+    data: LoginRequest,
+    request: Request,
+    db: Annotated[Session, Depends(get_db)],
+) -> TokenResponse:
     """Kullanıcı adı + parola karşılığında token verir.
 
     HATA MESAJI KASITLI OLARAK BELİRSİZ: kullanıcı adı mı yanlış, parola mı —
     söylemiyoruz. Söyleseydik saldırgan önce geçerli kullanıcı adlarını
     tespit eder, sonra sadece onlara parola denerdi (user enumeration).
+
+    SINIR KONTROLÜ: aynı kaynaktan art arda başarısız deneme engellenir.
+    Kuralın kendisi `login_guard`'da; burası yalnızca HTTP'ye özgü olanı
+    (istemci IP'si) çıkarıp veriyor.
     """
     if not settings.auth_configured:
         # Eksik yapılandırmayla çalışmaktansa kapalı kalmak güvenlidir.
@@ -52,6 +64,12 @@ def login(data: LoginRequest) -> TokenResponse:
             detail="Yonetici girisi yapilandirilmamis: " + "; ".join(settings.auth_config_problems),
         )
 
+    ip_hash = hash_ip(client_ip(request))
+
+    # Sınır kontrolü parola doğrulamasından ÖNCE: sonra yapsaydık saldırgan
+    # her istekte bir Argon2 hesabı yaptırabilirdi.
+    login_guard.sinir_asildi_mi(db, ip_hash)
+
     kullanici_dogru = data.username == settings.admin_username
     parola_dogru = verify_password(data.password, settings.admin_password_hash)
 
@@ -60,6 +78,7 @@ def login(data: LoginRequest) -> TokenResponse:
     # adında hash doğrulama hiç çalışmaz, yanıt belirgin şekilde hızlı gelirdi —
     # bu da kullanıcı adının yanlış olduğunu ele verirdi.
     if not (kullanici_dogru and parola_dogru):
+        login_guard.basarisizligi_kaydet(db, ip_hash)
         raise HTTPException(
             status_code=status.HTTP_401_UNAUTHORIZED,
             detail="Kullanici adi veya parola hatali.",

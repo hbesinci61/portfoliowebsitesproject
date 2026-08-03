@@ -106,6 +106,70 @@ class TestUpdate:
         assert cevap.status_code == 404
 
 
+class TestAyniUrlCakismasi:
+    """Ayni adres ikinci kez eklenemez.
+
+    Kural dosyasi (03-rest-api.md) bunu 409 olarak tanimliyor. `ConflictError`
+    ve handler'i vardi ama HICBIR YERDE firlatilmiyordu - kural yaziliydi,
+    kod uygulamiyordu. Sonuc: ayni is iki kez girilince sektor sayfasinda
+    ayni kart iki kez cikiyordu ve hangisinin silinecegi belirsizdi.
+    """
+
+    def test_ayni_url_ikinci_kez_409_doner(self, client: TestClient, admin_headers: dict):
+        client.post("/api/v1/admin/works", json=YENI_IS, headers=admin_headers)
+
+        cevap = client.post("/api/v1/admin/works", json=YENI_IS, headers=admin_headers)
+
+        assert cevap.status_code == 409
+
+    def test_farkli_url_kabul_edilir(self, client: TestClient, admin_headers: dict):
+        client.post("/api/v1/admin/works", json=YENI_IS, headers=admin_headers)
+
+        cevap = client.post(
+            "/api/v1/admin/works",
+            json={**YENI_IS, "url": "https://baska-site.com"},
+            headers=admin_headers,
+        )
+
+        assert cevap.status_code == 201
+
+    def test_guncellemede_baska_kaydin_urlsi_409_doner(
+        self, client: TestClient, db: Session, admin_headers: dict
+    ):
+        digeri = Work(sector=Sector.OTELLER, title="Digeri", url="https://dolu-adres.com/")
+        hedef = Work(sector=Sector.OTELLER, title="Hedef", url="https://bos-adres.com/")
+        db.add_all([digeri, hedef])
+        db.flush()
+
+        cevap = client.put(
+            f"/api/v1/admin/works/{hedef.id}",
+            json={**YENI_IS, "url": "https://dolu-adres.com"},
+            headers=admin_headers,
+        )
+
+        assert cevap.status_code == 409
+
+    def test_kaydi_kendi_urlsiyle_guncellemek_serbesttir(
+        self, client: TestClient, db: Session, admin_headers: dict
+    ):
+        """Yalnizca BASLIGI degistirirken url ayni kalir - kayit kendisiyle carpismamali.
+
+        Bu kontrol atlanirsa hicbir isin basligi duzeltilemez hale gelir.
+        """
+        work = Work(sector=Sector.OTELLER, title="Eski Ad", url="https://villaayana.com/")
+        db.add(work)
+        db.flush()
+
+        cevap = client.put(
+            f"/api/v1/admin/works/{work.id}",
+            json={**YENI_IS, "title": "Yeni Ad"},
+            headers=admin_headers,
+        )
+
+        assert cevap.status_code == 200
+        assert cevap.json()["title"] == "Yeni Ad"
+
+
 class TestDelete:
     def test_is_silinir(self, client: TestClient, db: Session, admin_headers: dict):
         work = Work(sector=Sector.OTELLER, title="Silinecek", url="https://a.com")

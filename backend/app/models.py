@@ -7,7 +7,8 @@ Bu dosya olmasaydı Alembic tabloları göremez, sessizce boş migration üretir
 Yeni bir model eklediğinde buraya da eklemeyi unutma.
 """
 
+from app.common.models import LoginAttempt
 from app.contact.models import ContactMessage
 from app.works.models import Work
 
-__all__ = ["ContactMessage", "Work"]
+__all__ = ["ContactMessage", "LoginAttempt", "Work"]

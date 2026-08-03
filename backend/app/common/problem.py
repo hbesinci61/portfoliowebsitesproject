@@ -15,12 +15,27 @@ kalkınca "[object Object]" görür. Bu yüzden listeyi okunur bir cümleye
 çeviriyoruz.
 """
 
+from http import HTTPStatus
 from typing import Any
 
 from fastapi import Request
 from fastapi.responses import JSONResponse
 
 MEDIA_TYPE = "application/problem+json"
+
+
+def status_basligi(status_code: int) -> str:
+    """HTTP kodunun standart adı; bilinmeyen kodda genel bir metin.
+
+    NEDEN `try`? `HTTPStatus(599)` **ValueError fırlatır**. Bu çağrı bir
+    exception handler'ın içinde yapılıyor — orada oluşan bir istisna
+    yakalanamaz ve yanıt sessizce 500'e döner, üstelik asıl hatayı gizleyerek.
+    Hata biçimlendiricisinin kendisi yeni bir hata üretmemeli.
+    """
+    try:
+        return HTTPStatus(status_code).phrase
+    except ValueError:
+        return "Error"
 
 
 def problem(

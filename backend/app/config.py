@@ -149,8 +149,30 @@ class Settings(BaseSettings):
                 f"ADMIN_PASSWORD_HASH eksik gorunuyor ({len(h)} karakter, "
                 "en az 80 bekleniyor) - kopyalarken kirpilmis olabilir"
             )
+        elif not _hash_cozulebiliyor_mu(h):
+            # Onek ve uzunluk kontrollerini GECEN ama yine de bozuk olan hash.
+            # Bu en sinsi durum: deger gozle bakildiginda kusursuz gorunur.
+            sorunlar.append(
+                "ADMIN_PASSWORD_HASH cozulemiyor: onek ve uzunluk dogru ama "
+                "kutuphane hash'i okuyamiyor - kopyalanirken bozulmus olabilir "
+                "(satir sarmasinda karakter dusmesi, araya bosluk/satir sonu girmesi)"
+            )
 
         return sorunlar
+
+
+def _hash_cozulebiliyor_mu(h: str) -> bool:
+    """Hash'i gerçekten okuyabiliyor muyuz?
+
+    GEÇ IMPORT — bilinçli: `app.common.security` modül seviyesinde
+    `app.config`'i import eder. Buradan da onu modül seviyesinde import
+    etseydik dairesel import oluşur ve uygulama hiç açılmazdı. Fonksiyonun
+    içine almak zinciri kırar: import ilk çağrıda yapılır, o an config
+    zaten yüklenmiş durumdadır.
+    """
+    from app.common.security import hash_saglam_mi
+
+    return hash_saglam_mi(h)
 
 
 @lru_cache
