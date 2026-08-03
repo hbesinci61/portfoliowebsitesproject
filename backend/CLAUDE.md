@@ -3,14 +3,39 @@
 Next.js portfolyo sitesine veri sağlayan FastAPI REST API.
 Repo yapısı: `websiteporfolios/{frontend,backend}` — burası `backend/`.
 
+## 🔴 Talimat Biçimi (repo sahibinin açık isteği — her şeyden önce gelir)
+
+Repo sahibi soyut anlatım istemiyor. Kullanıcının **kendi eliyle** yapacağı
+her iş, birebir uygulanabilir mekanik adımlar hâlinde yazılır:
+
+1. Adımlar numaralanır. Her adımda **tek bir eylem** olur:
+   "şunu kopyala", "şuraya yapıştır", "şu düğmeye bas", "şunu bekle".
+2. Tıklanacak yer **tam** yazılır: hangi adres (mümkünse doğrudan link),
+   hangi sekme, hangi menü, hangi düğmenin adı.
+3. Komutlar tek parça kod bloğunda, **olduğu gibi yapıştırılabilir** halde
+   verilir. Dizin varsayılmaz — komut kendi dizinine kendisi geçer.
+4. Bir çıktıdan bir şey kullanılacaksa hangi kısım olduğu açıkça söylenir.
+
+**Yasak:** "şunu yapman gerekiyor" deyip nasıl yapılacağını atlamak; adımın
+içine gerekçe serpiştirmek; kullanıcının hangi dizinde/sayfada olduğunu
+varsaymak; birden fazla işi tek maddeye tıkmak.
+
+Gerekçe gerekiyorsa **adımların altında, ayrı bir satırda, en fazla bir-iki
+cümle**. `00-calisma-sekli.md`'deki öğretme modu geçerliliğini korur ama
+sıralaması değişir: **önce uygulanabilir adımlar, sonra kısa açıklama.**
+
 ## ⚠️ Mevcut Durum
 
-**Backend API + frontend + yönetim paneli çalışıyor** (68 backend testi geçiyor).
+**Backend API + frontend + yönetim paneli çalışıyor** (113 backend testi geçiyor).
 Yönetim paneli: `http://localhost:3000/admin` (giriş: `/admin/giris`).
 
-Kalan bilinen eksikler: RFC 9457 Problem Details hata biçimi (kural
-`03-rest-api.md`'de tanımlı ama uygulanmadı), `sitemap.ts` / `robots.ts`,
-gerçek kapak görselleri.
+**Canlıda (Vercel):** frontend `haktanwebportfolio.vercel.app`, backend
+`backend-ten-psi-76.vercel.app`, veritabanı Neon'da. Deploy adımları kök
+`README.md`'de.
+
+Kalan bilinen eksik **tek şey içerik**: prod veritabanında hiç iş kaydı yok,
+bu yüzden sektör sayfaları yer tutucu gösteriyor. Gerçek işler kapak
+görselleriyle birlikte panelden girilecek.
 
 PostgreSQL Docker'da çalışır; başlatmadan önce **Docker Desktop açık olmalı.**
 DB'ye bağlanan hiçbir komutun çalıştığını varsayma, önce doğrula.
@@ -95,7 +120,8 @@ daha spesifik olan kazanır (örn. 03-rest-api, 01-mimari'yi ezer).
 
 ## Bu Projeye Özgü Tuzaklar
 
-- **Git yok.** Bu dizin henüz repo değil — `git` komutu çalıştırmadan önce `git init` gerekir.
+- **Git deposunun kökü bir üst dizin.** Repo `websiteporfolios/`, burası değil —
+  `git` komutları frontend'i de kapsar, `git status` çıktısında iki proje birden görünür.
 - **`.claude/skills/` dizinine dokunma.** Orası `ui-ux-pro-max` paketine ait (frontend
   tasarımı için), backend ile ilgisi yok, elle düzenlenmemeli.
 - **Tasarım kaynağı `../frontend/_design/`.** Prototip; `<x-dc>`/`sc-for` kendi runtime'ı,

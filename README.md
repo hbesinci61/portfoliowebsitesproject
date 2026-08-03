@@ -189,7 +189,7 @@ backend/
 │   ├── works/             model · şema · repository · service · router
 │   └── contact/           model · şema · repository · service · router
 ├── alembic/versions/      migration dosyaları
-└── tests/                 71 test
+└── tests/                 113 test
 
 frontend/
 ├── app/                   sayfalar (App Router)
