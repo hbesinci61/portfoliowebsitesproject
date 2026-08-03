@@ -46,7 +46,11 @@ def dokuman_adresleri(debug: bool) -> dict[str, str | None]:
 app = FastAPI(
     title="Portfolio API",
     description="Haktan Beşinci portfolyo sitesinin backend'i",
-    version="0.1.0",
+    # Sürüm elle yükseltilir ve `/openapi.json` üzerinden dışarıdan okunabilir.
+    # Bu sayede "canlıdaki kod hangi sürüm" sorusu tahminle değil tek istekle
+    # cevaplanır — bir deploy'un gerçekten yayına geçip geçmediğini anlamanın
+    # başka güvenilir yolu yoktu.
+    version="0.2.0",
     **dokuman_adresleri(settings.debug),
 )
 
