@@ -94,6 +94,27 @@ export async function login(username: string, password: string): Promise<void> {
   setToken(data.access_token);
 }
 
+/**
+ * Elimizdeki token hâlâ geçerli mi?
+ *
+ * NEDEN GEREKLİ? Panel şimdiye kadar yalnızca "token VAR mı" diye bakıyordu.
+ * Token bir saat sonra geçersizleşiyor ama tarayıcıda durmaya devam ediyor;
+ * kullanıcı panele giriyor, her istek 401 alıyor ve ekranda ard arda hata
+ * mesajları beliriyordu. Sebebi anlaşılmıyordu.
+ *
+ * Bu kontrol geçersiz tokenı ÖNCEDEN yakalar ve giriş ekranına yönlendirir.
+ */
+export async function tokenGecerliMi(): Promise<boolean> {
+  if (!getToken()) return false;
+  try {
+    await adminRequest<{ username: string }>("/api/v1/auth/me");
+    return true;
+  } catch {
+    // adminRequest 401'de saklanan tokenı zaten temizliyor.
+    return false;
+  }
+}
+
 // --- Works --------------------------------------------------------------
 
 /** Admin listesi: public'ten farkı taslakları da göstermesi. */

@@ -42,9 +42,14 @@ def login(data: LoginRequest) -> TokenResponse:
     """
     if not settings.auth_configured:
         # Eksik yapılandırmayla çalışmaktansa kapalı kalmak güvenlidir.
+        #
+        # Mesaj kasıtlı olarak AYRINTILI: bu bir sunucu yapılandırma hatası,
+        # kullanıcının parolasıyla ilgisi yok. Belirsiz bir mesaj yöneticiyi
+        # boş yere parola denemeye iter. (Saldırgana bir şey vermiyoruz —
+        # burada sızacak kullanıcı bilgisi zaten yok.)
         raise HTTPException(
             status_code=status.HTTP_503_SERVICE_UNAVAILABLE,
-            detail="Yonetici girisi yapilandirilmamis.",
+            detail="Yonetici girisi yapilandirilmamis: " + "; ".join(settings.auth_config_problems),
         )
 
     kullanici_dogru = data.username == settings.admin_username

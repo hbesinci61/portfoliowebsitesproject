@@ -5,12 +5,18 @@
                                   modül    değişken adı
 """
 
+from http import HTTPStatus
+
 from fastapi import FastAPI, Request, status
+from fastapi.encoders import jsonable_encoder
+from fastapi.exceptions import RequestValidationError
 from fastapi.middleware.cors import CORSMiddleware
 from fastapi.responses import JSONResponse
+from starlette.exceptions import HTTPException as StarletteHTTPException
 
 from app.common.auth import router as auth_router
 from app.common.errors import ConflictError, NotFoundError, RateLimitExceeded
+from app.common.problem import dogrulama_hatasini_metne_cevir, problem
 from app.config import settings
 from app.contact.admin_router import router as contact_admin_router
 from app.contact.router import router as contact_router
@@ -48,28 +54,77 @@ app.add_middleware(
 
 @app.exception_handler(NotFoundError)
 def _not_found(request: Request, exc: NotFoundError) -> JSONResponse:
-    return JSONResponse(
-        status_code=status.HTTP_404_NOT_FOUND,
-        content={"detail": str(exc)},
+    return problem(
+        request=request,
+        status=status.HTTP_404_NOT_FOUND,
+        title="Kayit bulunamadi",
+        detail=str(exc),
     )
 
 
 @app.exception_handler(ConflictError)
 def _conflict(request: Request, exc: ConflictError) -> JSONResponse:
-    return JSONResponse(
-        status_code=status.HTTP_409_CONFLICT,
-        content={"detail": str(exc)},
+    return problem(
+        request=request,
+        status=status.HTTP_409_CONFLICT,
+        title="Cakisma",
+        detail=str(exc),
     )
 
 
 @app.exception_handler(RateLimitExceeded)
 def _rate_limited(request: Request, exc: RateLimitExceeded) -> JSONResponse:
-    return JSONResponse(
-        status_code=status.HTTP_429_TOO_MANY_REQUESTS,
-        content={"detail": str(exc)},
-        # Retry-After: istemciye ne kadar bekleyeceğini söyler — HTTP standardı.
-        headers={"Retry-After": str(exc.retry_after_seconds)},
+    yanit = problem(
+        request=request,
+        status=status.HTTP_429_TOO_MANY_REQUESTS,
+        title="Cok fazla istek",
+        detail=str(exc),
     )
+    # Retry-After: istemciye ne kadar bekleyeceğini söyler — HTTP standardı.
+    yanit.headers["Retry-After"] = str(exc.retry_after_seconds)
+    return yanit
+
+
+@app.exception_handler(RequestValidationError)
+def _validation(request: Request, exc: RequestValidationError) -> JSONResponse:
+    """Doğrulama hatalarını (422) da aynı biçime sokar.
+
+    FastAPI'nin varsayılanı `detail`i bir LİSTE olarak döner; istemci onu
+    ekrana basmaya kalkınca "[object Object]" görür. Burada okunur bir
+    cümleye çeviriyoruz. Ham liste `errors` alanında duruyor — RFC 9457
+    ek alanlara izin verir ve hata ayıklarken işe yarar.
+    """
+    return problem(
+        request=request,
+        status=status.HTTP_422_UNPROCESSABLE_CONTENT,
+        title="Dogrulama hatasi",
+        detail=dogrulama_hatasini_metne_cevir(exc.errors()),
+        extra={"errors": jsonable_encoder(exc.errors())},
+    )
+
+
+@app.exception_handler(StarletteHTTPException)
+def _http_exception(request: Request, exc: StarletteHTTPException) -> JSONResponse:
+    """FastAPI'nin kendi `HTTPException`'larını da biçime sokar.
+
+    Bunlar router'larda elle fırlatılanlar (401, 429) ve framework'ün
+    ürettikleri (404 rota yok, 405 yanlış metot). Bu handler olmadan API'nin
+    yarısı RFC biçiminde, yarısı `{"detail": ...}` biçiminde cevap verirdi —
+    istemci iki ayrı ayrıştırma yazmak zorunda kalırdı.
+
+    Orijinal `headers` korunuyor: WWW-Authenticate ve Retry-After gibi
+    başlıklar kaybolursa istemci ne yapacağını bilemez.
+    """
+    detay = exc.detail if isinstance(exc.detail, str) else str(exc.detail)
+    yanit = problem(
+        request=request,
+        status=exc.status_code,
+        title=HTTPStatus(exc.status_code).phrase,
+        detail=detay,
+    )
+    for k, v in (exc.headers or {}).items():
+        yanit.headers[k] = v
+    return yanit
 
 
 # --- Router'lar ---------------------------------------------------------

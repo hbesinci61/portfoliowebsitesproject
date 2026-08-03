@@ -4,6 +4,14 @@ import pytest
 
 from app.config import Settings
 
+# GERÇEK bir Argon2id hash'i (97 karakter) — anlamsız bir test parolasından
+# üretildi, hiçbir yerde kullanılmıyor.
+#
+# Neden uydurma bir metin değil? İlk yazımda "hash" ve kısaltılmış örnekler
+# kullanmıştım; kod uzunluk kontrolü kazanınca testler kırıldı. Test verisi
+# gerçeğe benzemiyorsa test, kodun gerçek girdilerle ne yapacağını göstermez.
+GECERLI_HASH = "$argon2id$v=19$m=65536,t=3,p=4$YCyq1RkuiRm4cpER6HXY5g$HsE7JocVCqt9SkjCjhjVYEasDpDx0KdkMBxPsdjA9H4"
+
 
 def _ayar(**kwargs) -> Settings:
     """Test için Settings üretir; .env'e bağımlı kalmadan."""
@@ -65,8 +73,69 @@ class TestAuthYapilandirmasi:
     def test_eksik_yapilandirma_tespit_edilir(self):
         """Boş jwt_secret ile herkes geçerli token üretebilirdi."""
         assert _ayar(admin_password_hash="", jwt_secret="").auth_configured is False
-        assert _ayar(admin_password_hash="hash", jwt_secret="").auth_configured is False
+        assert _ayar(admin_password_hash=GECERLI_HASH, jwt_secret="").auth_configured is False
         assert _ayar(admin_password_hash="", jwt_secret="gizli").auth_configured is False
 
     def test_tam_yapilandirma(self):
-        assert _ayar(admin_password_hash="hash", jwt_secret="gizli").auth_configured is True
+        assert _ayar(admin_password_hash=GECERLI_HASH, jwt_secret="gizli").auth_configured is True
+
+
+class TestBozukHashTespiti:
+    """Hash dolu ama bicimi bozuksa bu bir YAPILANDIRMA hatasidir.
+
+    Bunu "yanlis parola" (401) saymak yoneticiyi yanlis yone iter:
+    parolasini degistirerek cozmeye calisir ama sorun orada degildir.
+    """
+
+    def test_argon2_olmayan_deger_yapilandirilmamis_sayilir(self):
+        assert _ayar(jwt_secret="s", admin_password_hash="duz-metin").auth_configured is False
+
+    def test_onek_kopyalanmis_deger_yakalanir(self):
+        """En sik hata: panele yapistirirken anahtar adi da kopyalanmis."""
+        bozuk = "ADMIN_PASSWORD_HASH=" + GECERLI_HASH
+        assert _ayar(jwt_secret="s", admin_password_hash=bozuk).auth_configured is False
+
+    def test_gecerli_argon2_hash_kabul_edilir(self):
+        assert _ayar(jwt_secret="s", admin_password_hash=GECERLI_HASH).auth_configured is True
+
+    def test_kirpilmis_hash_yakalanir(self):
+        """Kirpilmis hash dogrulamada ISTISNA FIRLATMAZ, sessizce False doner —
+        yani "yanlis parola" ile birebir ayni gorunur. Uzunluk kontrolu bu
+        bulunmasi zor hatayi ortaya cikarir."""
+        kirpik = GECERLI_HASH[:40]
+        ayar = _ayar(jwt_secret="s", admin_password_hash=kirpik)
+
+        assert ayar.auth_configured is False
+        assert any("eksik gorunuyor" in s for s in ayar.auth_config_problems)
+
+    def test_sorun_listesi_saglamda_bos(self):
+        assert _ayar(jwt_secret="s", admin_password_hash=GECERLI_HASH).auth_config_problems == []
+
+
+class TestKopyalaYapistirKiri:
+    """Gorunmez karakterler dogrulamayi SESSIZCE bozar.
+
+    Deger dolu gorunur, giris "parola hatali" der ve kullanici parolasini
+    yanlis hatirladigini sanir. Kullanicinin goremedigi bir karakter yuzunden
+    saatlerce ugrasmasi kabul edilebilir degil — temizliyoruz.
+    """
+
+    @pytest.mark.parametrize(
+        "kirli",
+        [
+            GECERLI_HASH + "\n",
+            GECERLI_HASH + " ",
+            " " + GECERLI_HASH,
+            '"' + GECERLI_HASH + '"',
+            "'" + GECERLI_HASH + "'",
+            "  " + GECERLI_HASH + "\r\n",
+        ],
+    )
+    def test_hash_temizlenir(self, kirli: str):
+        assert _ayar(admin_password_hash=kirli).admin_password_hash == GECERLI_HASH
+
+    def test_kullanici_adi_da_temizlenir(self):
+        assert _ayar(admin_username=" admin\n").admin_username == "admin"
+
+    def test_jwt_secret_de_temizlenir(self):
+        assert _ayar(jwt_secret='"gizli"').jwt_secret == "gizli"

@@ -7,7 +7,7 @@ import { useEffect, useState, useSyncExternalStore } from "react";
 import { MessagesPanel } from "@/components/admin/MessagesPanel";
 import { WorksPanel } from "@/components/admin/WorksPanel";
 import { Container } from "@/components/ui/Container";
-import { clearToken, getToken } from "@/lib/adminApi";
+import { clearToken, getToken, tokenGecerliMi } from "@/lib/adminApi";
 
 type Sekme = "works" | "messages";
 
@@ -30,17 +30,39 @@ export default function AdminPage() {
     () => null, // sunucu anlık görüntüsü
   );
 
-  // Token yoksa giriş ekranına yolla.
+  // Token GEÇERLİ mi? Sadece var mı değil.
+  //
+  // Token bir saat sonra geçersizleşiyor ama tarayıcıda durmaya devam ediyor.
+  // Eskiden panel "var" deyip açılıyor, sonra her istek 401 alıyordu:
+  // kullanıcı ard arda hata görüp sebebini anlamıyordu.
   //
   // DİKKAT — bu bir GÜVENLİK önlemi DEĞİL, sadece kullanıcı deneyimi.
   // Tarayıcıdaki hiçbir kontrol güvenlik sağlamaz; birisi bu bileşeni
   // DevTools ile zorla gösterebilir. Ama boş bir panel görür: asıl koruma
   // backend'de, her admin isteği token doğrulamasından geçiyor.
+  const [dogrulandi, setDogrulandi] = useState<boolean | null>(null);
+
   useEffect(() => {
-    if (!token) router.replace("/admin/giris");
+    if (!token) {
+      router.replace("/admin/giris");
+      return;
+    }
+
+    let iptal = false;
+    void tokenGecerliMi().then((gecerli) => {
+      if (iptal) return;
+      if (gecerli) setDogrulandi(true);
+      else router.replace("/admin/giris?sure=doldu");
+    });
+
+    return () => {
+      iptal = true;
+    };
   }, [token, router]);
 
-  if (!token) return null;
+  // Doğrulama bitene kadar panel gösterilmiyor — yarım yüklenmiş,
+  // her isteği hata veren bir ekran göstermektense beklemek daha iyi.
+  if (!token || !dogrulandi) return null;
 
   return (
     <Container className="py-12">
